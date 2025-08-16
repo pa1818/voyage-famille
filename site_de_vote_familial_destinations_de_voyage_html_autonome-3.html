@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Vote familial – Destinations de voyage</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: system-ui, sans-serif;
+      background: #f5f6fa;
+      color: #333;
+    }
+    header {
+      text-align: center;
+      padding: 20px;
+    }
+    h1 { margin: 0; font-size: 1.8rem; }
+    .container { max-width: 900px; margin: 0 auto; padding: 20px; }
+    .card {
+      background: #fff;
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+    }
+    h2 { font-size: 1.2rem; margin-top: 0; }
+    input, textarea, select, button {
+      padding: 8px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+      font-size: 1rem;
+    }
+    textarea { width: 100%; resize: vertical; }
+    button {
+      background: #4e73df;
+      color: #fff;
+      border: none;
+      cursor: pointer;
+    }
+    button:hover { background: #375ac3; }
+    .list { display: grid; gap: 10px; }
+    .proposal {
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      padding: 10px;
+      background: #fafafa;
+    }
+    .proposal h3 { margin: 0 0 6px; font-size: 1rem; }
+    .stars span {
+      font-size: 1.2rem;
+      cursor: pointer;
+      color: #ccc;
+    }
+    .stars span.active { color: #f5b50a; }
+    .results .item { padding: 6px 0; border-bottom: 1px solid #eee; }
+    .member-switch { margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Destinations de voyage – Propositions & Notes</h1>
+    <p>Chaque membre peut proposer <strong>2 destinations</strong> avec des arguments. Ensuite, tout le monde attribue une note de 1 à 5 étoiles à chaque destination. Le classement général est calculé automatiquement.</p>
+  </header>
+
+  <div class="container">
+    <section class="card">
+      <h2>1) Ajouter un membre</h2>
+      <input id="memberName" placeholder="Prénom" />
+      <button id="addMember">Ajouter</button>
+      <div id="memberList" class="list small"></div>
+    </section>
+
+    <section class="card">
+      <h2>2) Proposer une destination</h2>
+      <select id="proposalAuthor"></select>
+      <input id="destinationTitle" placeholder="Destination (ex: Rome)" />
+      <textarea id="destinationArgs" placeholder="Arguments pour cette destination"></textarea>
+      <button id="addProposal">Ajouter</button>
+      <p class="small">Chaque membre est limité à 2 propositions.</p>
+    </section>
+
+    <section class="card">
+      <h2>3) Noter les destinations</h2>
+      <div class="member-switch">
+        <label for="activeMember">Je suis : </label>
+        <select id="activeMember"></select>
+      </div>
+      <div id="proposalList" class="list"></div>
+    </section>
+
+    <section class="card">
+      <h2>Classement général</h2>
+      <div id="results" class="results"></div>
+    </section>
+  </div>
+
+  <script>
+    const state = {
+      members: [],
+      proposals: [],
+      ratings: {}, // key: proposalId+member, value: 1-5
+      nextId: 1,
+    };
+
+    const el = (id) => document.getElementById(id);
+
+    function refreshMembers(){
+      const list = el('memberList');
+      list.innerHTML = '';
+      state.members.forEach(m => {
+        const div = document.createElement('div');
+        const count = state.proposals.filter(p=>p.author===m).length;
+        div.textContent = `${m} (${count}/2 propositions)`;
+        list.appendChild(div);
+      });
+
+      const authorSel = el('proposalAuthor');
+      authorSel.innerHTML = '<option value="">— Auteur —</option>';
+      const activeSel = el('activeMember');
+      activeSel.innerHTML = '<option value="">— Choisir un membre —</option>';
+      state.members.forEach(m=>{
+        const opt1 = document.createElement('option');
+        opt1.value = m; opt1.textContent = m;
+        authorSel.appendChild(opt1);
+
+        const opt2 = document.createElement('option');
+        opt2.value = m; opt2.textContent = m;
+        activeSel.appendChild(opt2);
+      });
+    }
+
+    function refreshProposals(){
+      const list = el('proposalList');
+      list.innerHTML = '';
+      const active = el('activeMember').value;
+      state.proposals.forEach(p => {
+        const div = document.createElement('div');
+        div.className = 'proposal';
+        div.innerHTML = `<h3>${p.title}</h3><p>Proposé par ${p.author}</p><p>${p.args||''}</p>`;
+
+        if(active){
+          const stars = document.createElement('div');
+          stars.className = 'stars';
+          for(let i=1;i<=5;i++){
+            const s = document.createElement('span');
+            s.innerHTML = '★';
+            s.onclick = ()=>{
+              state.ratings[p.id+'-'+active] = i;
+              refreshProposals();
+              refreshResults();
+            };
+            if(state.ratings[p.id+'-'+active]>=i){ s.classList.add('active'); }
+            stars.appendChild(s);
+          }
+          div.appendChild(stars);
+        }
+
+        list.appendChild(div);
+      });
+      refreshResults();
+    }
+
+    function refreshResults(){
+      const box = el('results');
+      box.innerHTML = '';
+      const scores = state.proposals.map(p=>{
+        let vals = Object.entries(state.ratings).filter(([k,v])=>k.startsWith(p.id+'-')).map(([k,v])=>v);
+        let avg = vals.length? (vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(2):0;
+        return {title:p.title, author:p.author, avg:parseFloat(avg)};
+      });
+      scores.sort((a,b)=> b.avg - a.avg);
+      scores.forEach(s=>{
+        const div = document.createElement('div');
+        div.className = 'item';
+        div.textContent = `${s.title} (par ${s.author}) – Moyenne: ${s.avg}`;
+        box.appendChild(div);
+      });
+    }
+
+    document.addEventListener('DOMContentLoaded', ()=>{
+      el('addMember').onclick = ()=>{
+        const name = el('memberName').value.trim();
+        if(!name) return;
+        if(state.members.includes(name)) return alert('Déjà ajouté.');
+        state.members.push(name);
+        el('memberName').value='';
+        refreshMembers();
+      };
+
+      el('addProposal').onclick = ()=>{
+        const author = el('proposalAuthor').value;
+        const title = el('destinationTitle').value.trim();
+        const args = el('destinationArgs').value.trim();
+        if(!author||!title) return;
+        const count = state.proposals.filter(p=>p.author===author).length;
+        if(count>=2) return alert(`${author} a déjà 2 propositions.`);
+        state.proposals.push({id: state.nextId++, author, title, args});
+        el('destinationTitle').value='';
+        el('destinationArgs').value='';
+        refreshMembers();
+        refreshProposals();
+      };
+
+      el('activeMember').onchange = ()=>{
+        refreshProposals();
+      };
+    });
+  </script>
+</body>
+</html>
